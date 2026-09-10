@@ -51,6 +51,14 @@ if [ -n "$ODOO_MASTER_PASSWORD" ]; then
     sed -i "s|^admin_passwd[[:space:]]*=.*|admin_passwd = ${ESCAPED_MASTER_PASSWORD}|" "$ODOO_RC"
 fi
 
+# Fail loud if the committed placeholder is still in effect, regardless of
+# whether ODOO_MASTER_PASSWORD was set above (covers both "operator forgot
+# to set the var" and "operator set it but the injection didn't take").
+if grep -q '^admin_passwd[[:space:]]*=[[:space:]]*CHANGE_ME_VIA_ENV[[:space:]]*$' "$ODOO_RC"; then
+    echo "ERROR: admin_passwd in $ODOO_RC is still the committed placeholder (CHANGE_ME_VIA_ENV). Set ODOO_MASTER_PASSWORD before starting." >&2
+    exit 1
+fi
+
 case "$1" in
     -- | odoo)
         shift

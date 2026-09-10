@@ -16,7 +16,8 @@ volumes/snippets/*.sql
 
 # secrets (real values live in Dokploy's env vars in production, and
 # in this untracked .env locally — see .env.example for the template)
-.env
+.env*
+!.env.example
 
 # business data, not infra
 ITOONER-Price-List-20260326.xlsx

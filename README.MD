@@ -18,7 +18,7 @@ Deploy to `odoo-supabase` with Odoo at `localhost:10019`, live chat at `localhos
     - Password: admin
     - Master Password (DB): set via `admin_passwd` in `etc/odoo.conf` (a strong, non-default value — do not commit real secrets)
 - Supabase Studio:
-    - Username: set via `DASHBOARD_USERNAME` in `.env` (e.g. `gigasecure_admin`)
+    - Username: set via `DASHBOARD_USERNAME` in `.env` (e.g. `your_admin_username`)
     - Password: set via `DASHBOARD_PASSWORD` in `.env` (a strong, non-default value)
 
 ```bash
@@ -71,7 +71,7 @@ docker-compose up -d
 
 | Service | Credential | URL | Notes |
 |---------|-----|-----|-------|
-| Odoo | admin / admin | http://localhost:10019 | Main application. |
+| Odoo | (fresh install default — set your own after first login) | http://localhost:10019 | Main application. |
 | Odoo Live Chat | | http://localhost:20019 | Chat service |
 | Supabase Studio | Defined by `DASHBOARD_USERNAME` / `DASHBOARD_PASSWORD` in `.env` | http://localhost:8000 | Port defined by `KONG_HTTP_PORT` in `.env` |
 
