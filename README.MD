@@ -16,7 +16,7 @@ Deploy to `odoo-supabase` with Odoo at `localhost:10019`, live chat at `localhos
 - Odoo:
     - Email: admin
     - Password: admin
-    - Master Password (DB): set via `admin_passwd` in `etc/odoo.conf` (a strong, non-default value — do not commit real secrets)
+    - Master Password (DB): supplied via `ODOO_MASTER_PASSWORD` in `.env` (or Dokploy's Environment tab). `etc/odoo.conf` contains only the `CHANGE_ME_VIA_ENV` placeholder; `entrypoint.sh` injects the real value into a runtime copy at container boot and refuses to start if it is missing.
 - Supabase Studio:
     - Username: set via `DASHBOARD_USERNAME` in `.env` (e.g. `your_admin_username`)
     - Password: set via `DASHBOARD_PASSWORD` in `.env` (a strong, non-default value)
@@ -42,7 +42,7 @@ All available arguments:
 | `--port` | Yes | | Odoo port |
 | `--chat` | Yes | | Odoo live chat port |
 | `--kong-port` | No | `8000` | Supabase Studio dashboard port |
-| `--password` | No | (from `etc/odoo.conf`) | Odoo master password |
+| `--password` | No | (from `ODOO_MASTER_PASSWORD` / `etc/odoo.conf`) | Odoo master password |
 | `--db-password` | No | (from `.env`) | PostgreSQL password |
 
 If `curl` is not found, install it:
@@ -64,6 +64,7 @@ docker-compose up -d
 ## Configuration
 
 - **Database**: Initializes `POSTGRES_DB=gigasecure_erp` for both Odoo and Supabase by default. Change the database name in `.env` if needed.
+- **Database password in URLs**: `docker-compose.yml` uses `POSTGRES_PASSWORD_URLENCODED` (RFC 3986 percent-encoded form of `POSTGRES_PASSWORD`) inside connection-string URLs. If you change `POSTGRES_PASSWORD`, update both values; prefer URL-safe characters for new passwords.
 - **Demo Data**: To set up Odoo with demo data, uncomment the second `command` in `docker-compose.yml`.
 - **Limitation**: Multiple databases are not supported.
 
@@ -84,8 +85,8 @@ on a self-hosted VPS, auto-redeploying on every push to `main`:
 
 | Service | Production URL |
 |---------|-----------------|
-| Odoo | https://gigasecure.nibrasoft.com |
-| Supabase Studio/API | https://sb-gigasecure.nibrasoft.com |
+| Odoo | https://gigasecure.io |
+| Supabase Studio/API | https://supabase.gigasecure.io |
 
 Real secrets are never committed — see `.env.example` for the variables
 Dokploy's project Environment tab needs, and `etc/odoo.conf`'s

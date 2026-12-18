@@ -24,6 +24,44 @@ cp /etc/odoo/logrotate /etc/logrotate.d/odoo
 # Start cron daemon (required for logrotate)
 cron
 
+# Build a runtime copy of odoo.conf with the master password injected from the
+# environment. We never edit the source config (baked into the image or mounted),
+# so the secret cannot leak back into etc/odoo.conf or git.
+SOURCE_ODOO_RC="${ODOO_RC:-/etc/odoo/odoo.conf}"
+RUNTIME_ODOO_RC="/tmp/odoo-runtime.conf"
+
+if [ ! -f "$SOURCE_ODOO_RC" ]; then
+    echo "ERROR: Odoo config not found at $SOURCE_ODOO_RC" >&2
+    exit 1
+fi
+
+if [ -z "${ODOO_MASTER_PASSWORD:-}" ] || [ "$ODOO_MASTER_PASSWORD" = "CHANGE_ME_VIA_ENV" ] || [ "$ODOO_MASTER_PASSWORD" = "CHANGE_ME_STRONG_RANDOM_PASSWORD" ]; then
+    echo "ERROR: ODOO_MASTER_PASSWORD must be set to a real value (see .env.example / Dokploy environment)." >&2
+    exit 1
+fi
+
+OLD_UMASK="$(umask)"
+umask 077
+found_admin_passwd=0
+while IFS= read -r line || [ -n "$line" ]; do
+    if [[ "$line" =~ ^[[:space:]]*admin_passwd[[:space:]]*= ]]; then
+        printf 'admin_passwd = %s\n' "$ODOO_MASTER_PASSWORD"
+        found_admin_passwd=1
+    else
+        printf '%s\n' "$line"
+    fi
+done < "$SOURCE_ODOO_RC" > "$RUNTIME_ODOO_RC"
+umask "$OLD_UMASK"
+
+if [ "$found_admin_passwd" -ne 1 ]; then
+    rm -f "$RUNTIME_ODOO_RC"
+    echo "ERROR: admin_passwd line not found in $SOURCE_ODOO_RC; refusing to start with an unset master password." >&2
+    exit 1
+fi
+
+chmod 600 "$RUNTIME_ODOO_RC"
+export ODOO_RC="$RUNTIME_ODOO_RC"
+
 DB_ARGS=()
 function check_config() {
     param="$1"
@@ -39,39 +77,19 @@ check_config "db_port" "$PORT"
 check_config "db_user" "$USER"
 check_config "db_password" "$PASSWORD"
 
-# Inject the Odoo database-manager master password from the environment
-# (Dokploy env var in production; optionally set in local .env for dev)
-# so the real value never has to live in the committed odoo.conf.
-if [ -n "$ODOO_MASTER_PASSWORD" ]; then
-    if ! grep -q '^admin_passwd[[:space:]]*=' "$ODOO_RC"; then
-        echo "ERROR: admin_passwd line not found in $ODOO_RC; refusing to start with an unset master password." >&2
-        exit 1
-    fi
-    ESCAPED_MASTER_PASSWORD=$(printf '%s' "$ODOO_MASTER_PASSWORD" | sed -e 's/[\/&|]/\\&/g')
-    sed -i "s|^admin_passwd[[:space:]]*=.*|admin_passwd = ${ESCAPED_MASTER_PASSWORD}|" "$ODOO_RC"
-fi
-
-# Fail loud if the committed placeholder is still in effect, regardless of
-# whether ODOO_MASTER_PASSWORD was set above (covers both "operator forgot
-# to set the var" and "operator set it but the injection didn't take").
-if grep -q '^admin_passwd[[:space:]]*=[[:space:]]*CHANGE_ME_VIA_ENV[[:space:]]*$' "$ODOO_RC"; then
-    echo "ERROR: admin_passwd in $ODOO_RC is still the committed placeholder (CHANGE_ME_VIA_ENV). Set ODOO_MASTER_PASSWORD before starting." >&2
-    exit 1
-fi
-
 case "$1" in
     -- | odoo)
         shift
         if [[ "$1" == "scaffold" ]] ; then
             exec odoo "$@"
         else
-            wait-for-psql.py ${DB_ARGS[@]} --timeout=30
-            exec odoo "$@" "${DB_ARGS[@]}" "-i base"
+            wait-for-psql.py "${DB_ARGS[@]}" --timeout=30
+            exec odoo --config="$ODOO_RC" "$@" "${DB_ARGS[@]}" "-i base"
         fi
         ;;
     -*)
-        wait-for-psql.py ${DB_ARGS[@]} --timeout=30
-        exec odoo "$@" "${DB_ARGS[@]}" "-i base"
+        wait-for-psql.py "${DB_ARGS[@]}" --timeout=30
+        exec odoo --config="$ODOO_RC" "$@" "${DB_ARGS[@]}" "-i base"
         ;;
     *)
         exec "$@"
